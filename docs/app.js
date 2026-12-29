@@ -84,10 +84,45 @@
     renderLog(a);
   }
 
+  function openingGapText(c) {
+    var g = c.opening_gap;
+    if (!g || g.gap_pct == null) return "";
+    function amount(v) {
+      v = Math.abs(v);
+      return num(v, v > 0 && v < 0.005 ? 3 : 2) + " %";
+    }
+    var subject = g.mode === "premarket"
+      ? "Förhandel, senaste kursen (kl " + g.time + ", " + price(g.price) + ")"
+      : "Dagens öppningskurs (kl " + g.time + ", " + price(g.price) + ")";
+    var previous = "stängningen föregående hela handelsdag (" + g.prev_date + ", " + price(g.prev_close) + ")";
+    var text;
+    if (g.gap_pct === 0) {
+      text = subject + " är oförändrad (0,00 %) jämfört med " + previous + ".";
+    } else {
+      var change = amount(g.gap_pct);
+      if (Math.abs(g.gap_pct) < 0.0005) change = "mindre än 0,001 %";
+      text = subject + " ligger " + change + (g.gap_pct > 0 ? " över " : " under ") + previous + ".";
+    }
+    if (g.median_abs_pct != null) {
+      text += g.unusual ? " Det är ett ovanligt stort hopp." : " Det är inte ett ovanligt stort hopp.";
+      text += " Typiskt hopp vid öppningen tidigare dagar: " + amount(g.median_abs_pct) + " (median upp eller ner, " + g.n + " hela handelsdagar).";
+      text += " Ett hopp räknas som ovanligt stort om det är minst lika stort som medianen.";
+    } else {
+      text += " Det finns inte tillräckligt med tidigare dagar för att avgöra om hoppet är ovanligt stort.";
+    }
+    return text + " Detta är bara en beskrivning, inte en köp- eller säljsignal.";
+  }
+
   function renderToday(a) {
     var c = a.current || {};
     var h = [];
     h.push('<p class="muted small">' + esc(a.name) + " (" + esc(a.symbol) + "), " + a.n_days + " hela handelsdagar från " + esc(a.first_day) + " till " + esc(a.last_day) + ". Handelsfönster " + esc(a.window.start) + " till " + esc(a.window.end) + ". USA-börsen öppnar " + esc(a.us_open_today) + " i dag.</p>");
+    var gapText = openingGapText(c);
+    if (gapText) {
+      var splitAt = gapText.indexOf(" Typiskt hopp");
+      if (splitAt < 0) h.push('<p><strong>' + esc(gapText) + '</strong></p>');
+      else h.push('<p><strong>' + esc(gapText.slice(0, splitAt)) + '</strong>' + esc(gapText.slice(splitAt)) + '</p>');
+    }
     h.push('<div class="kv">');
     if (c.week) h.push("<div>Veckotrend: stängning " + esc(c.week.from_date) + " till " + esc(c.week.to_date) + '</div><div class="' + dirCls(c.week.dir) + '">' + pct(c.week.pct) + "</div>");
     if (c.week_next) h.push("<div>Veckotrend inför nästa handelsdag (" + esc(c.week_next.from_date) + " till " + esc(c.week_next.to_date) + ')</div><div class="' + dirCls(c.week_next.dir) + '">' + pct(c.week_next.pct) + "</div>");
@@ -277,6 +312,8 @@
     if (c.week) L.push("Veckotrend " + c.week.from_date + " till " + c.week.to_date + ": " + pct(c.week.pct));
     if (c.week_next) L.push("Veckotrend inför nästa handelsdag: " + pct(c.week_next.pct));
     if (c.prev) L.push("Föregående hela dag " + c.prev.date + ": " + pct(c.prev.pct));
+    var gapText = openingGapText(c);
+    if (gapText) L.push(gapText);
     var t = c.today;
     if (t) {
       L.push("I dag: öppning " + price(t.open) + ", senast " + price(t.last) + " kl " + t.last_time + " (" + pct(t.pct) + "), högst " + price(t.high) + ", lägst " + price(t.low) + (t.complete ? ", dagen är slut" : ""));

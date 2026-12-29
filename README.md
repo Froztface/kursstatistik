@@ -27,7 +27,12 @@ Statistiken visar vad som har hänt tidigare. Den är inte rådgivning och ingen
 
 ## Tider
 
-Uppdateringen körs på vardagar nära 08:00, 10:30, 13:00, 15:15, 16:45, 19:00 och 22:30 svensk tid. GitHub räknar i UTC och kan starta körningar lite sent. GitHub kan också stänga av schemalagda körningar i ett publikt repository om det inte har haft någon aktivitet på 60 dagar. Då räcker det att slå på dem igen under **Actions**.
+Uppdateringen körs måndag till fredag enligt svensk tid (Europe/Stockholm), på både vinter och sommar:
+
+- Var 15:e minut från 08:30 till 11:00 och från 14:30 till 16:15.
+- Dessutom 07:00, 08:00, 11:30, 12:00, 13:00, 14:00, 14:15, 16:45, 17:45, 18:00, 19:00, 20:00, 21:30, 22:30 och 23:30.
+
+GitHub kan starta körningar lite sent. GitHub kan också stänga av schemalagda körningar i ett publikt repository om det inte har haft någon aktivitet på 60 dagar. Då räcker det att slå på dem igen under **Actions**.
 
 ## Köra själv på en dator
 

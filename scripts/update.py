@@ -765,7 +765,42 @@ def current_state(kind, days, events):
             out["before_open"] = True
             out["pre_us_so_far"] = dict(pct=r((x["pre"][-1]["c"] / p0 - 1) * 100, 2), until=hm(x["uo"]),
                                        start=hm(x["pre"][0]["m"]), last=x["pre"][-1]["c"])
+    out["opening_gap"] = opening_gap_info(kind, days)
     return out
+
+
+def opening_gap_info(kind, days):
+    """Beskrivande jamforelse med foregaende kompletta dag. Anvands inte i handelsreglerna."""
+    today = [x for x in days if x["d"] == TODAY]
+    comp = [x for x in days if x["complete"] and x["d"] < TODAY]
+    if not today or not comp:
+        return None
+    x = today[0]
+    prev = comp[-1]
+    pc = close_price(prev)
+    if not pc:
+        return None
+    if x["bars"]:
+        value = open_price(x)
+        mode = "open"
+        when = hm(x["s"])
+    elif kind == "us" and x["pre"]:
+        last = x["pre"][-1]
+        value = last["c"]
+        mode = "premarket"
+        when = hm(min(last["m"] + 5, NOW.hour * 60 + NOW.minute))
+    else:
+        return None
+    gaps = []
+    for i in range(1, len(comp)):
+        before = close_price(comp[i - 1])
+        if before:
+            gaps.append(abs((open_price(comp[i]) / before - 1) * 100))
+    typical = median(gaps)
+    gap = (value / pc - 1) * 100
+    return dict(mode=mode, time=when, price=value, prev_date=str(prev["d"]), prev_close=pc,
+                gap_pct=gap, median_abs_pct=typical, n=len(gaps),
+                unusual=(abs(gap) >= typical) if typical is not None else None)
 
 
 # ------------------------------------------------------------------ signallogg

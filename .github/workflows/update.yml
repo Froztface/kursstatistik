@@ -2,24 +2,24 @@ name: Uppdatera kursstatistik
 
 on:
   schedule:
-    # Tiderna är i UTC. Svensk tid är UTC+1 på vintern och UTC+2 på sommaren.
-    # Därför finns två tider för varje körning, så att uppdateringen sker nära
-    # 08:00, 10:30, 13:00, 15:15, 16:45, 19:00 och 22:30 svensk tid året runt.
+    # Alla tider är svensk tid (Europe/Stockholm), på både vinter och sommar.
+    # Vardagar var 15:e minut från 08:30 till 11:00 och från 14:30 till 16:15.
+    # Alla tidigare vinter- och sommartider finns kvar.
     # GitHub kan starta schemalagda körningar några minuter sent.
-    - cron: "0 6 * * 1-5"    # 08:00 sommartid / 07:00 vintertid
-    - cron: "0 7 * * 1-5"    # 09:00 sommartid / 08:00 vintertid
-    - cron: "30 8 * * 1-5"   # 10:30 sommartid / 09:30 vintertid
-    - cron: "30 9 * * 1-5"   # 11:30 sommartid / 10:30 vintertid
-    - cron: "0 11 * * 1-5"   # 13:00 sommartid / 12:00 vintertid
-    - cron: "0 12 * * 1-5"   # 14:00 sommartid / 13:00 vintertid
-    - cron: "15 13 * * 1-5"  # 15:15 sommartid / 14:15 vintertid
-    - cron: "15 14 * * 1-5"  # 16:15 sommartid / 15:15 vintertid
-    - cron: "45 14 * * 1-5"  # 16:45 sommartid / 15:45 vintertid
-    - cron: "45 15 * * 1-5"  # 17:45 sommartid / 16:45 vintertid
-    - cron: "0 17 * * 1-5"   # 19:00 sommartid / 18:00 vintertid
-    - cron: "0 18 * * 1-5"   # 20:00 sommartid / 19:00 vintertid
-    - cron: "30 20 * * 1-5"  # 22:30 sommartid / 21:30 vintertid
-    - cron: "30 21 * * 1-5"  # 23:30 sommartid / 22:30 vintertid
+    - cron: "0 7,8,11,12,13,14,18,19,20 * * 1-5"  # 07:00, 08:00, 11:00 till 14:00, 18:00 till 20:00
+      timezone: "Europe/Stockholm"
+    - cron: "30,45 8 * * 1-5"  # 08:30, 08:45
+      timezone: "Europe/Stockholm"
+    - cron: "0,15,30,45 9,10,15 * * 1-5"  # var 15:e minut 09:00 till 10:45 och 15:00 till 15:45
+      timezone: "Europe/Stockholm"
+    - cron: "15,30,45 14 * * 1-5"  # 14:15, 14:30, 14:45
+      timezone: "Europe/Stockholm"
+    - cron: "0,15,45 16 * * 1-5"  # 16:00, 16:15, 16:45
+      timezone: "Europe/Stockholm"
+    - cron: "45 17 * * 1-5"  # 17:45
+      timezone: "Europe/Stockholm"
+    - cron: "30 11,21,22,23 * * 1-5"  # 11:30, 21:30, 22:30, 23:30
+      timezone: "Europe/Stockholm"
   workflow_dispatch:
   push:
     branches: [main]
