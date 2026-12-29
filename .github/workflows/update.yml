@@ -1,0 +1,82 @@
+name: Uppdatera kursstatistik
+
+on:
+  schedule:
+    # Tiderna är i UTC. Svensk tid är UTC+1 på vintern och UTC+2 på sommaren.
+    # Därför finns två tider för varje körning, så att uppdateringen sker nära
+    # 08:00, 10:30, 13:00, 15:15, 16:45, 19:00 och 22:30 svensk tid året runt.
+    # GitHub kan starta schemalagda körningar några minuter sent.
+    - cron: "0 6 * * 1-5"    # 08:00 sommartid / 07:00 vintertid
+    - cron: "0 7 * * 1-5"    # 09:00 sommartid / 08:00 vintertid
+    - cron: "30 8 * * 1-5"   # 10:30 sommartid / 09:30 vintertid
+    - cron: "30 9 * * 1-5"   # 11:30 sommartid / 10:30 vintertid
+    - cron: "0 11 * * 1-5"   # 13:00 sommartid / 12:00 vintertid
+    - cron: "0 12 * * 1-5"   # 14:00 sommartid / 13:00 vintertid
+    - cron: "15 13 * * 1-5"  # 15:15 sommartid / 14:15 vintertid
+    - cron: "15 14 * * 1-5"  # 16:15 sommartid / 15:15 vintertid
+    - cron: "45 14 * * 1-5"  # 16:45 sommartid / 15:45 vintertid
+    - cron: "45 15 * * 1-5"  # 17:45 sommartid / 16:45 vintertid
+    - cron: "0 17 * * 1-5"   # 19:00 sommartid / 18:00 vintertid
+    - cron: "0 18 * * 1-5"   # 20:00 sommartid / 19:00 vintertid
+    - cron: "30 20 * * 1-5"  # 22:30 sommartid / 21:30 vintertid
+    - cron: "30 21 * * 1-5"  # 23:30 sommartid / 22:30 vintertid
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: uppdatera-kursstatistik
+  cancel-in-progress: false
+
+jobs:
+  uppdatera:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hämta filerna
+        uses: actions/checkout@v4
+
+      - name: Installera Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Hämta kurser och räkna om statistiken
+        run: python3 scripts/update.py
+
+      - name: Spara uppdaterad data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data docs/data
+          if git diff --cached --quiet; then
+            echo "Inga ändringar att spara."
+            exit 0
+          fi
+          git commit -m "Uppdatera kursstatistik"
+          for i in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push && exit 0
+            sleep 5
+          done
+          echo "Kunde inte spara ändringarna."
+          exit 1
+
+      - name: Förbered webbsidan
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  publicera:
+    needs: uppdatera
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicera webbsidan
+        id: deployment
+        uses: actions/deploy-pages@v4

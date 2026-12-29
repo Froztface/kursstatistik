@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kursstatistik</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Kursstatistik</h1>
+  <p class="disclaimer">Statistik över tidigare kursrörelser. Inte rådgivning och ingen prognos.</p>
+  <p id="updated" class="muted">Laddar...</p>
+  <p id="status" class="status" hidden></p>
+</header>
+
+<nav id="picker" class="picker" aria-label="Välj tillgång"></nav>
+
+<main>
+  <section class="card copy-card">
+    <button id="copyBtn" class="primary" type="button">Kopiera till AI</button>
+    <button id="downloadBtn" class="secondary" type="button">Ladda ner som fil</button>
+    <p id="copyMsg" class="muted" role="status"></p>
+    <p class="muted small">Kopierar en färdig text med statistiken och dagens signaler för vald tillgång. Klistra in den i en gratis AI-tjänst och bifoga din skärmdump.</p>
+  </section>
+
+  <section class="card" id="todayCard">
+    <h2>I dag och senaste dagarna</h2>
+    <div id="today"></div>
+  </section>
+
+  <section class="card">
+    <h2>Dagens signaler</h2>
+    <p class="muted small">En signal är en regel som pekar upp eller ner. Bredvid står hur ofta regeln träffade på dagar som inte användes för att ta fram den (testdelen).</p>
+    <div id="signals"></div>
+  </section>
+
+  <section class="card">
+    <h2>Halvtimmar under dagen</h2>
+    <p class="muted small">Rörelse är halvtimmens genomsnittliga rörelse i procent oavsett riktning. Tabellen visar också hur ofta halvtimmen slutade upp eller ner, och hur ofta dagens högsta eller lägsta kurs kom då. Tider i svensk tid.</p>
+    <div class="tablewrap"><table id="slots"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Före USA-börsens öppning</h2>
+    <div id="preus"></div>
+  </section>
+
+  <section class="card">
+    <h2>Trender under dagen</h2>
+    <div id="trends"></div>
+  </section>
+
+  <section class="card">
+    <h2>Regler och ärlig kontroll</h2>
+    <p class="muted small">Dagarna delas i en träningsdel (de första två tredjedelarna) och en testdel (den sista tredjedelen). Testdelen visar hur regeln gick på dagar den inte byggdes på. Träff betyder att riktningen efter signalen blev som regeln antog.</p>
+    <div id="rules"></div>
+    <h3>Alla tillgångar tillsammans</h3>
+    <div id="pooled"></div>
+  </section>
+
+  <section class="card">
+    <h2>Signallogg</h2>
+    <p class="muted small">Loggen sparar varje dags signaler och rättar dem automatiskt när dagen är slut. Signaler från tiden innan loggen startade är framräknade i efterhand ur historiken och märks "historik". Signaler som sparades samma dag innan utfallet var känt märks "live".</p>
+    <div id="logsum"></div>
+    <details>
+      <summary>Visa senaste posterna</summary>
+      <div class="tablewrap"><table id="logentries"></table></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Min handelslogg</h2>
+    <p class="muted small">Sparas bara i den här webbläsaren på den här enheten. Inget skickas någonstans. Exportera en säkerhetskopia ibland, eftersom loggen försvinner om webbläsardata rensas.</p>
+    <form id="tradeForm" class="tradeform">
+      <label>Datum <input type="date" id="tDate" required></label>
+      <label>Tillgång
+        <select id="tAsset">
+          <option>Guld</option><option>Olja</option><option>Koppar</option><option>Silver</option><option>OMXS30</option><option>Nvidia</option><option>Annan</option>
+        </select>
+      </label>
+      <label>Typ
+        <select id="tSide"><option>Bull</option><option>Bear</option></select>
+      </label>
+      <label>Köpkurs <input type="text" inputmode="decimal" id="tBuy"></label>
+      <label>Säljkurs <input type="text" inputmode="decimal" id="tSell"></label>
+      <label>Resultat kr <input type="text" inputmode="decimal" id="tRes"></label>
+      <label class="wide">Anteckning <input type="text" id="tNote" maxlength="300"></label>
+      <button type="submit" class="secondary wide">Spara i loggen</button>
+    </form>
+    <div class="row">
+      <button id="exportBtn" class="secondary" type="button">Exportera logg</button>
+      <label class="secondary filebtn">Importera logg <input type="file" id="importFile" accept="application/json,.json" hidden></label>
+    </div>
+    <p id="tradeMsg" class="muted" role="status"></p>
+    <div class="tablewrap"><table id="trades"></table></div>
+  </section>
+
+  <section class="card small muted">
+    <h2>Om statistiken</h2>
+    <p>Kurserna kommer från Yahoo Finance och hämtas automatiskt flera gånger per handelsdag. Historiken sparas och växer med tiden, även bortom de 60 dagar som Yahoo ger för 5-minutersdata.</p>
+    <p>Handelsfönster i svensk tid: guld, olja, koppar och silver 08:15 till 21:55, OMXS30 09:00 till 17:30, Nvidia från USA-börsens öppning till 21:55. USA-börsen öppnar normalt 15:30 svensk tid, men 14:30 de veckor då USA och Europa har olika sommartid. Det tas hänsyn till.</p>
+    <p>Halva handelsdagar räknas inte med. Tidigare resultat säger inte säkert något om framtiden.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
