@@ -45,3 +45,9 @@ th { color:var(--muted); font-weight:600; white-space:normal; min-width:0; }
 .del { border:0; background:none; color:var(--down); cursor:pointer; font-size:.9rem; }
 details summary { cursor:pointer; padding:6px 0; color:var(--accent); }
 pre.fallback { white-space:pre-wrap; font-size:.8rem; max-height:240px; overflow:auto; border:1px solid var(--line); padding:8px; }
+
+.certificates { margin-top:16px; border-top:1px solid var(--line); padding-top:8px; }
+.cert-side { margin:12px 0; }
+.cert-side label { display:block; font-weight:600; margin-bottom:4px; }
+.cert-side select { width:100%; max-width:100%; font-size:1rem; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--text); }
+.cert-side p { margin:8px 0 0; }

@@ -113,6 +113,128 @@
     return text + " Detta är bara en beskrivning, inte en köp- eller säljsignal.";
   }
 
+  function certKey(direction) { return "kursstatistik_cert_" + SEL + "_" + direction; }
+  function certStored(direction) {
+    try { return localStorage.getItem(certKey(direction)); } catch (e) { return null; }
+  }
+  function certPrice(x, currency) {
+    if (x == null || isNaN(x)) return "-";
+    var d = Math.abs(x) < 0.1 ? 4 : (Math.abs(x) < 10 ? 3 : 2);
+    return num(x, d) + " " + (currency === "SEK" || !currency ? "kr" : currency);
+  }
+  function certLev(x) {
+    return "X" + Number(x).toLocaleString("sv-SE", { maximumFractionDigits: 2 });
+  }
+  function certData(a) {
+    var d = a.certificates;
+    if (!d) return null;
+    try {
+      var today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+      if (d.date !== today) return { date: d.date, Bull: [], Bear: [], unavailable: { reason: "old" } };
+    } catch (e) {}
+    return d;
+  }
+  function certSelection(d, direction) {
+    var list = (d[direction] || []).slice().sort(function (x, y) { return y.leverage - x.leverage; });
+    if (!list.length) return null;
+    var high = list.filter(function (x) { return x.leverage > 10; });
+    var def = high.length ? high[0] : list[0];
+    var stored = certStored(direction);
+    var chosen = stored ? list.filter(function (x) { return String(x.id) === String(stored); })[0] : null;
+    return { list: list, selected: chosen || def, explicit: !!chosen, missing: !!stored && !chosen };
+  }
+  function certLine(x) {
+    return x.name + " (hävstång " + certLev(x.leverage) + "): stängningskurs " + x.reference_date + " " +
+      certPrice(x.prev_close, x.currency) + ", uppskattat pris " + certPrice(x.estimate, x.currency) +
+      " (" + pct(x.change_pct) + "). Underliggande kurs " + x.underlying_time + " svensk tid.";
+  }
+  function certHeading(d) {
+    return d.before_open ? "Uppskattning av certifikatens startkurs kl 08:15" : "Uppskattning av certifikatens nuvarande värde";
+  }
+  function certUnavailable(a, d) {
+    var u = d.unavailable || {};
+    var text = "Uppskattningen för " + a.name.toLowerCase() + " är inte tillgänglig.";
+    if (u.reason === "stale" && u.underlying_time) {
+      text += " Avanzas senaste kurs för den underliggande marknaden är från " + u.underlying_time + " och är för gammal.";
+    } else if (u.reason === "old") {
+      text += " Sidans uppgifter är inte från i dag.";
+    } else if (u.reason === "reference") {
+      text += " Avanzas stängningskurser kunde inte kopplas till samma tidigare handelsdag.";
+    } else {
+      text += " Avanza saknar nödvändiga kurser.";
+    }
+    return text;
+  }
+  function certHtml(a) {
+    var d = certData(a);
+    if (!d) return "";
+    if (!(d.Bull || []).length && !(d.Bear || []).length) {
+      return '<p class="muted small">' + esc(certUnavailable(a, d)) + "</p>";
+    }
+    var h = ['<div class="certificates"><h3>' + esc(certHeading(d)) + "</h3>"];
+    ["Bull", "Bear"].forEach(function (direction) {
+      var sel = certSelection(d, direction);
+      h.push('<div class="cert-side"><label for="cert-' + direction + '">' + direction + "</label>");
+      if (!sel) {
+        h.push('<p class="muted small">Ingen uppskattning tillgänglig för ' + direction + ".</p></div>");
+        return;
+      }
+      h.push('<select id="cert-' + direction + '"><option value="">Automatiskt val (högsta tillgängliga hävstång)</option>');
+      sel.list.forEach(function (x) {
+        h.push('<option value="' + esc(x.id) + '"' + (sel.explicit && String(sel.selected.id) === String(x.id) ? " selected" : "") + ">" +
+          esc(x.name + " (hävstång " + certLev(x.leverage) + ")") + "</option>");
+      });
+      h.push("</select>");
+      if (sel.missing) h.push('<p class="muted small">Ditt tidigare valda certifikat finns inte med nu. Visar automatiskt val.</p>');
+      h.push("<p>" + esc(certLine(sel.selected)) + "</p></div>");
+    });
+    h.push('<p class="muted small">Detta är en uppskattning från Avanzas kurser, utan hänsyn till skillnaden mellan köp- och säljkurs. Det verkliga priset kan skilja sig. Ingen köp- eller säljsignal.</p></div>');
+    return h.join("");
+  }
+  function bindCerts(a) {
+    ["Bull", "Bear"].forEach(function (direction) {
+      var el = $("cert-" + direction);
+      if (!el || !el.addEventListener) return;
+      el.addEventListener("change", function () {
+        try {
+          if (el.value) localStorage.setItem(certKey(direction), el.value);
+          else localStorage.removeItem(certKey(direction));
+        } catch (e) {}
+        renderToday(a);
+        copyMsgClear();
+        var again = $("cert-" + direction);
+        if (again && again.focus) again.focus();
+      });
+    });
+  }
+  function copyMsgClear() {
+    var el = $("copyMsg");
+    if (el) el.textContent = "";
+  }
+  function certCopy(a) {
+    var d = certData(a);
+    if (!d) return [];
+    if (!(d.Bull || []).length && !(d.Bear || []).length) return [certUnavailable(a, d)];
+    var out = [certHeading(d) + " (ingen köp- eller säljsignal):"];
+    ["Bull", "Bear"].forEach(function (direction) {
+      var sel = certSelection(d, direction);
+      if (!sel) {
+        out.push(direction + ": ingen uppskattning tillgänglig.");
+      } else if (sel.explicit) {
+        out.push(certLine(sel.selected));
+      } else {
+        var high = sel.list.filter(function (x) { return x.leverage > 10; });
+        if (high.length) {
+          high.forEach(function (x) { out.push(certLine(x)); });
+        } else {
+          out.push(direction + ": inget tillgängligt certifikat över X10.");
+          out.push(certLine(sel.selected));
+        }
+      }
+    });
+    return out;
+  }
+
   function renderToday(a) {
     var c = a.current || {};
     var h = [];
@@ -143,8 +265,11 @@
     }
     if (c.pre_us_so_far && t) h.push("<div>Hittills före USA-öppningen " + esc(c.pre_us_so_far.until) + '</div><div class="' + dirCls(c.pre_us_so_far.pct) + '">' + pct(c.pre_us_so_far.pct) + "</div>");
     h.push("</div>");
+    var certs = certHtml(a);
+    if (certs) h.push(certs);
     if (a.baseline) h.push('<p class="muted small">Andel dagar som stängde över öppningen i fönstret: ' + kn(a.baseline.up, a.baseline.n) + " (" + share(a.baseline.share_up) + ").</p>");
     $("today").innerHTML = h.join("");
+    bindCerts(a);
   }
 
   function ruleTag(e) {
@@ -322,6 +447,7 @@
       L.push("Före öppningen, hittills: " + pct(c.pre_us_so_far.pct));
     }
     if (c.pre_us_so_far && t) L.push("Hittills före USA-öppningen: " + pct(c.pre_us_so_far.pct));
+    certCopy(a).forEach(function (line) { L.push(line); });
     L.push("");
     L.push("DAGENS SIGNALER");
     RULE_ORDER.forEach(function (rid) {

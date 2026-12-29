@@ -978,6 +978,25 @@ def main():
                     e["verdict"] = "osaker"
                     e["verdict_text"] = ("Träffade oftare än slumpen i testdelen, men inte tillräckligt tydligt när man tar hänsyn till att "
                                          f"{result['n_tests']} regler testas samtidigt. Kan vara slump.")
+    # Certifikatuppskattningar ar fristaende och far inte stoppa resten av uppdateringen.
+    for asset in result["assets"].values():
+        asset.pop("certificates", None)
+    if not offline:
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import certificates
+            cert_cache_path = os.path.join(ROOT, "data", "avanza_cache.json")
+            cert_cache = read_json(cert_cache_path, {})
+            cert_results, new_cert_cache = certificates.collect(NOW, cert_cache)
+            for key, value in cert_results.items():
+                if key in result["assets"]:
+                    result["assets"][key]["certificates"] = value
+            new_cert_cache["assets"] = dict(sorted(new_cert_cache["assets"].items()))
+            if new_cert_cache != cert_cache:
+                write_json(cert_cache_path, new_cert_cache)
+        except Exception as e:
+            print(f"Avanza: {type(e).__name__}: {e}", file=sys.stderr)
+
     if failures:
         status["failures"] = failures
     else:
