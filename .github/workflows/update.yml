@@ -2,24 +2,26 @@ name: Uppdatera kursstatistik
 
 on:
   schedule:
-    # Alla tider är svensk tid (Europe/Stockholm), på både vinter och sommar.
-    # Vardagar var 15:e minut från 08:30 till 11:00 och från 14:30 till 16:15.
-    # Alla tidigare vinter- och sommartider finns kvar.
-    # GitHub kan starta schemalagda körningar några minuter sent.
-    - cron: "0 7,8,11,12,13,14,18,19,20 * * 1-5"  # 07:00, 08:00, 11:00 till 14:00, 18:00 till 20:00
-      timezone: "Europe/Stockholm"
-    - cron: "30,45 8 * * 1-5"  # 08:30, 08:45
-      timezone: "Europe/Stockholm"
-    - cron: "0,15,30,45 9,10,15 * * 1-5"  # var 15:e minut 09:00 till 10:45 och 15:00 till 15:45
-      timezone: "Europe/Stockholm"
-    - cron: "15,30,45 14 * * 1-5"  # 14:15, 14:30, 14:45
-      timezone: "Europe/Stockholm"
-    - cron: "0,15,45 16 * * 1-5"  # 16:00, 16:15, 16:45
-      timezone: "Europe/Stockholm"
-    - cron: "45 17 * * 1-5"  # 17:45
-      timezone: "Europe/Stockholm"
-    - cron: "30 11,21,22,23 * * 1-5"  # 11:30, 21:30, 22:30, 23:30
-      timezone: "Europe/Stockholm"
+    # Tiderna anges i UTC. Svensk tid är UTC+1 på vintern och UTC+2 på sommaren.
+    # Båda säsongerna finns med. Körningar som bara gäller den andra säsongen hoppas över.
+    # Två minuter efter hela kvarten minskar risken för fördröjning hos GitHub.
+    - cron: "2 6,10,11,12,17,18 * * 1-5"  # vinter och sommar
+    - cron: "2,32,47 7 * * 1-5"  # vinter och sommar
+    - cron: "2,17,32,47 8,13 * * 1-5"  # vinter och sommar
+    - cron: "2,32 9 * * 1-5"  # vinter och sommar
+    - cron: "2,17,47 14 * * 1-5"  # vinter och sommar
+    - cron: "47 15 * * 1-5"  # vinter och sommar
+    - cron: "32 20 * * 1-5"  # vinter och sommar
+    - cron: "17,47 9 * * 1-5"  # bara vinter
+    - cron: "32 10,14,21 * * 1-5"  # bara vinter
+    - cron: "2,17 15 * * 1-5"  # bara vinter
+    - cron: "47 16 * * 1-5"  # bara vinter
+    - cron: "2 19 * * 1-5"  # bara vinter
+    - cron: "2 5,16 * * 1-5"  # bara sommar
+    - cron: "32,47 6 * * 1-5"  # bara sommar
+    - cron: "17 7 * * 1-5"  # bara sommar
+    - cron: "17,32,47 12 * * 1-5"  # bara sommar
+    - cron: "32 19 * * 1-5"  # bara sommar
   workflow_dispatch:
   push:
     branches: [main]
@@ -36,19 +38,44 @@ concurrency:
 jobs:
   uppdatera:
     runs-on: ubuntu-latest
+    outputs:
+      hoppa_over: ${{ steps.sasong.outputs.hoppa_over }}
     steps:
+      - name: Kontrollera vinter- eller sommartid
+        id: sasong
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          python3 - <<'PY'
+          import datetime, os, zoneinfo
+          winter = ["17,47 9 * * 1-5","32 10,14,21 * * 1-5","2,17 15 * * 1-5","47 16 * * 1-5","2 19 * * 1-5"]
+          summer = ["2 5,16 * * 1-5","32,47 6 * * 1-5","17 7 * * 1-5","17,32,47 12 * * 1-5","32 19 * * 1-5"]
+          now = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Stockholm"))
+          is_summer = now.dst() != datetime.timedelta(0)
+          schedule = os.environ.get("SCHEDULE", "")
+          skip = (is_summer and schedule in winter) or (not is_summer and schedule in summer)
+          if skip:
+              print("Den här tiden gäller den andra säsongen. Uppdateringen hoppas över.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("hoppa_over=" + ("true" if skip else "false") + "\n")
+          PY
+
       - name: Hämta filerna
+        if: steps.sasong.outputs.hoppa_over != 'true'
         uses: actions/checkout@v4
 
       - name: Installera Python
+        if: steps.sasong.outputs.hoppa_over != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Hämta kurser och räkna om statistiken
+        if: steps.sasong.outputs.hoppa_over != 'true'
         run: python3 scripts/update.py
 
       - name: Spara uppdaterad data
+        if: steps.sasong.outputs.hoppa_over != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -66,12 +93,14 @@ jobs:
           exit 1
 
       - name: Förbered webbsidan
+        if: steps.sasong.outputs.hoppa_over != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs
 
   publicera:
     needs: uppdatera
+    if: ${{ needs.uppdatera.outputs.hoppa_over != 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

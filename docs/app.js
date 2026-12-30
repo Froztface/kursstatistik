@@ -127,7 +127,12 @@
   }
   function certData(a) {
     var d = a.certificates;
-    if (!d) return null;
+    if (!d) {
+      var hasCertificates = ["Guld", "Olja", "Koppar", "Silver"].indexOf(a.name) >= 0;
+      if (!hasCertificates) return null;
+      var currentDay = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+      return { date: currentDay, Bull: [], Bear: [], unavailable: { reason: "missing" } };
+    }
     try {
       var today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
       if (d.date !== today) return { date: d.date, Bull: [], Bear: [], unavailable: { reason: "old" } };
@@ -161,8 +166,9 @@
     } else if (u.reason === "reference") {
       text += " Avanzas stängningskurser kunde inte kopplas till samma tidigare handelsdag.";
     } else {
-      text += " Avanza saknar nödvändiga kurser.";
+      text += " Inga uppskattade priser kunde inte räknas fram just nu.";
     }
+    text += " Sidan försöker automatiskt hämta nya uppgifter från Avanza, högst en gång i timmen.";
     return text;
   }
   function certHtml(a) {

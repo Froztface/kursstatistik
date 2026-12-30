@@ -396,11 +396,49 @@ def collect(now, cache=None):
     """Returnerar sidans uppskattningar och dagens sparade certifikatlista."""
     client = Client()
     today = str(now.date())
-    old_assets = (cache or {}).get("assets") or {} if (cache or {}).get("date") == today else {}
+    cache = cache or {}
+    same_day = cache.get("date") == today
+    old_assets = (cache.get("assets") or {}) if same_day else {}
+    old_retries = (cache.get("retries") or {}) if same_day else {}
+    fields = ("id", "name", "direction", "leverage", "currency", "prev_close",
+              "estimate", "change_pct", "reference_date", "underlying_time")
 
-    def initial(collector):
+    def has(items):
+        return bool(items and (items.get("Bull") or items.get("Bear")))
+
+    def clean(entry):
         items = {"Bull": [], "Bear": []}
+        if not isinstance(entry, dict):
+            return items
         for direction in ("Bull", "Bear"):
+            for item in entry.get(direction) or []:
+                try:
+                    est = item["estimate"]
+                    ok = (all(k in item for k in fields)
+                          and positive(item["prev_close"]) and positive(item["underlying_prev"])
+                          and positive(item["leverage"]) and item["direction"] == direction
+                          and isinstance(est, (int, float)) and math.isfinite(est) and est >= 0
+                          and str(item["id"]).isdigit() and str(item["underlying_id"]).isdigit())
+                    datetime.datetime.fromisoformat(item["underlying_reference_time"])
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    ok = False
+                if ok:
+                    items[direction].append(item)
+        return items
+
+    def due(retry):
+        if not retry or not retry.get("last_attempt"):
+            return True
+        try:
+            last = datetime.datetime.fromisoformat(retry["last_attempt"])
+            elapsed = now.astimezone(datetime.timezone.utc) - last.astimezone(datetime.timezone.utc)
+        except (TypeError, ValueError):
+            return True
+        return elapsed >= datetime.timedelta(hours=1) or elapsed < datetime.timedelta(0)
+
+    def initial(collector, directions):
+        items = {"Bull": [], "Bear": []}
+        for direction in directions:
             if collector.unavailable:
                 break
             try:
@@ -408,78 +446,105 @@ def collect(now, cache=None):
             except Exception as e:
                 collector.errors += 1
                 print(f"Avanza {collector.key} {direction}: {type(e).__name__}: {e}", file=sys.stderr)
-        entry = dict(
-            Bull=items["Bull"], Bear=items["Bear"],
-            probe=collector.probe,
-            unavailable=collector.unavailable,
-        )
-        if collector.errors and not (items["Bull"] or items["Bear"] or collector.unavailable):
-            return None, entry
-        return entry, entry
+        return clean(items)
 
     def one(key):
-        collector = AssetCollector(client, key, now)
-        cached = old_assets.get(key)
-        if cached is None:
-            saved, entry = initial(collector)
-            return key, saved, public_result(now, entry, entry.get("unavailable"))
-
-        # Ett anrop per tillgang ger underliggande kurs och kontrollerar referenskursen.
-        all_items = (cached.get("Bull") or []) + (cached.get("Bear") or [])
-        probe = all_items[0] if all_items else None
-        cid = probe["id"] if probe else cached.get("probe")
-        if not cid:
-            return key, cached, public_result(now, {}, cached.get("unavailable"))
-        d = client.request(f"/_api/market-guide/certificate/{cid}")
-
-        if probe is None:
-            u = collector.underlying(d)
-            if cached.get("unavailable") and u:
-                saved, entry = initial(collector)
-                return key, saved if saved is not None else cached, public_result(now, entry, entry.get("unavailable"))
-            if cached.get("unavailable"):
-                collector.mark_unavailable(d)
-                return key, cached, public_result(now, {}, collector.unavailable)
-            return key, cached, public_result(now, {})
-
-        u = collector.underlying(d)
-        if not u:
-            collector.mark_unavailable(d)
-            return key, cached, public_result(now, {}, collector.unavailable)
-
-        hist = d.get("historicalClosingPrices") or {}
-        current_close = (hist.get("marketMaker") or {}).get("oneDay")
-        if not positive(current_close):
-            current_close = hist.get("oneDay")
-
+        cached = clean(old_assets.get(key))
+        retry = old_retries.get(key)
         items = {"Bull": [], "Bear": []}
-        for direction in ("Bull", "Bear"):
-            for item in cached.get(direction) or []:
-                if u["uid"] != item["underlying_id"] or not same(u["prev"], item["underlying_prev"]):
-                    continue
-                if not same(current_close, probe["prev_close"]):
-                    continue
-                if u["qt"] < datetime.datetime.fromisoformat(item["underlying_reference_time"]):
-                    continue
-                items[direction].append(estimate_item(item, u))
-        unavailable = None
-        if not items["Bull"] and not items["Bear"]:
-            unavailable = dict(reason="reference")
-        return key, cached, public_result(now, items, unavailable)
+        unavailable = (retry or {}).get("unavailable")
+        transient = False
+
+        if has(cached):
+            # Ett anrop per tillgang ger underliggande kurs och kontrollerar referenskursen.
+            collector = AssetCollector(client, key, now)
+            probe = (cached["Bull"] or cached["Bear"])[0]
+            try:
+                d = client.request(f"/_api/market-guide/certificate/{probe['id']}")
+                u = collector.underlying(d)
+                if not u:
+                    collector.mark_unavailable(d)
+                    unavailable = collector.unavailable
+                    transient = True
+                else:
+                    hist = d.get("historicalClosingPrices") or {}
+                    current_close = (hist.get("marketMaker") or {}).get("oneDay")
+                    if not positive(current_close):
+                        current_close = hist.get("oneDay")
+                    for direction in ("Bull", "Bear"):
+                        for item in cached[direction]:
+                            if u["uid"] != item["underlying_id"] or not same(u["prev"], item["underlying_prev"]):
+                                continue
+                            if not same(current_close, probe["prev_close"]):
+                                continue
+                            if u["qt"] < datetime.datetime.fromisoformat(item["underlying_reference_time"]):
+                                continue
+                            items[direction].append(estimate_item(item, u))
+                    # Behall endast referenser som fortfarande gar att anvanda.
+                    cached = clean(items)
+                    unavailable = None if has(items) else dict(reason="reference")
+            except Exception as e:
+                print(f"Avanza {key}: {type(e).__name__}: {e}", file=sys.stderr)
+                transient = True
+                unavailable = dict(reason="missing")
+
+        missing = [direction for direction in ("Bull", "Bear") if not cached[direction]]
+        # En tillfalligt gammal underliggande kurs stoppar inte anvandningen av
+        # tidigare sparade referenser vid nasta uppdatering.
+        should_fetch = bool(missing) and due(retry)
+        if transient and not due(retry):
+            should_fetch = False
+
+        if should_fetch:
+            collector = AssetCollector(client, key, now)
+            directions = tuple(missing) if has(items) else ("Bull", "Bear")
+            fresh = initial(collector, directions)
+            for direction in ("Bull", "Bear"):
+                if fresh[direction]:
+                    items[direction] = fresh[direction]
+                    cached[direction] = fresh[direction]
+            retry = dict(
+                last_attempt=now.isoformat(),
+                unavailable=collector.unavailable or (None if has(items) else dict(reason="missing")),
+            )
+            if has(items):
+                unavailable = None
+            else:
+                unavailable = retry["unavailable"]
+            if cached["Bull"] and cached["Bear"]:
+                retry = None
+            elif has(cached):
+                retry["unavailable"] = None
+
+        if has(items):
+            unavailable = None
+        elif not unavailable:
+            unavailable = dict(reason="missing")
+        saved = None
+        if has(cached):
+            saved = dict(Bull=cached["Bull"], Bear=cached["Bear"],
+                         probe=(cached["Bull"] or cached["Bear"])[0]["id"], unavailable=None)
+        return key, saved, retry, public_result(now, items, unavailable)
 
     results = {}
-    new_cache = dict(date=today, assets=dict(old_assets))
+    new_cache = dict(date=today, assets={}, retries={})
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(one, key): key for key in NAMES}
         for future in concurrent.futures.as_completed(futures):
             key = futures[future]
             try:
-                key, saved, result = future.result()
-                if saved is not None:
-                    new_cache["assets"][key] = saved
-                if result["Bull"] or result["Bear"] or result.get("unavailable"):
-                    results[key] = result
+                key, saved, retry, result = future.result()
             except Exception as e:
                 print(f"Avanza {key}: {type(e).__name__}: {e}", file=sys.stderr)
+                saved = None
+                retry = dict(last_attempt=now.isoformat(), unavailable=dict(reason="missing"))
+                result = public_result(now, {}, retry["unavailable"])
+            if saved is not None:
+                new_cache["assets"][key] = saved
+            if retry is not None:
+                new_cache["retries"][key] = retry
+            results[key] = result
+    new_cache["assets"] = dict(sorted(new_cache["assets"].items()))
+    new_cache["retries"] = dict(sorted(new_cache["retries"].items()))
     print(f"Avanza: {client.requests} anrop")
     return results, new_cache
